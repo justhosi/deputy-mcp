@@ -1,0 +1,35 @@
+{
+  "name": "deputy-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for Deputy (view shifts, open shifts, bids, swaps, and offers)",
+  "type": "module",
+  "bin": {
+    "deputy-mcp": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx src/cli.ts serve",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src test",
+    "inspect": "npx @modelcontextprotocol/inspector node dist/cli.js serve"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "open": "^10.1.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.24.0",
+    "@modelcontextprotocol/inspector": "^0.11.0",
+    "@types/node": "^22.14.0",
+    "eslint": "^9.24.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.29.0",
+    "vitest": "^3.1.1"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
