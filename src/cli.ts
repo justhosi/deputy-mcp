@@ -1,9 +1,12 @@
 #!/usr/bin/env node
-import { loadConfig } from './config.js';
+import { LoginSessionManager } from './auth/loginFlow.js';
+import { OAuthProvider } from './auth/OAuthProvider.js';
+import { TokenStore } from './auth/tokenStore.js';
+import { loadConfig, resolveTokenPath } from './config.js';
 import { createServer } from './server.js';
 import { startStdioTransport } from './transports/stdio.js';
-import { logger } from './util/logger.js';
 import { formatToolError } from './util/errors.js';
+import { logger } from './util/logger.js';
 
 export type CliCommand = 'serve' | 'login' | 'logout' | 'status' | 'help';
 
@@ -51,6 +54,43 @@ function printHelp(): void {
   );
 }
 
+async function runStatus(): Promise<void> {
+  const tokenStore = new TokenStore(resolveTokenPath());
+  const tokens = await tokenStore.read();
+  if (!tokens) {
+    process.stdout.write(`Not logged in (no tokens at ${tokenStore.filePath}).\n`);
+    return;
+  }
+  const expiresAt = new Date(tokens.expires_at).toISOString();
+  const expired = tokens.expires_at <= Date.now();
+  process.stdout.write(
+    `Logged in to ${tokens.endpoint}\nExpires: ${expiresAt}${expired ? ' (expired — will refresh on next call)' : ''}\nToken file: ${tokenStore.filePath}\n`,
+  );
+}
+
+async function runLogout(): Promise<void> {
+  const tokenStore = new TokenStore(resolveTokenPath());
+  await tokenStore.clear();
+  process.stdout.write(`Logged out; removed ${tokenStore.filePath}\n`);
+}
+
+async function runLogin(): Promise<void> {
+  const config = loadConfig();
+  logger.addSecret(config.deputyClientSecret);
+  const tokenStore = new TokenStore(config.deputyTokenPath);
+  const oauth = new OAuthProvider({
+    clientId: config.deputyClientId,
+    clientSecret: config.deputyClientSecret,
+    redirectUri: config.deputyRedirectUri,
+    tokenStore,
+  });
+  const loginManager = new LoginSessionManager(oauth);
+  const tokens = await loginManager.loginViaCli();
+  process.stdout.write(
+    `Login successful!\nEndpoint: ${tokens.endpoint}\nExpires: ${new Date(tokens.expires_at).toISOString()}\n`,
+  );
+}
+
 export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
   const { command, httpFlag } = parseArgs(argv);
 
@@ -59,8 +99,18 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     return;
   }
 
-  if (command === 'login' || command === 'logout' || command === 'status') {
-    process.stderr.write(`Command "${command}" is not yet implemented (scheduled for M2).\n`);
+  if (command === 'status') {
+    await runStatus();
+    return;
+  }
+
+  if (command === 'logout') {
+    await runLogout();
+    return;
+  }
+
+  if (command === 'login') {
+    await runLogin();
     return;
   }
 
@@ -77,7 +127,6 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   await startStdioTransport(server);
 }
 
-// Execute only when invoked as the CLI entrypoint
 const isEntrypoint =
   typeof process.argv[1] === 'string' &&
   (process.argv[1].endsWith('cli.js') || process.argv[1].endsWith('cli.ts'));

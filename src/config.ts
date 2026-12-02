@@ -28,6 +28,11 @@ export function defaultTokenPath(): string {
   return path.join(os.homedir(), '.config', 'deputy-mcp', 'tokens.json');
 }
 
+export function resolveTokenPath(env: NodeJS.ProcessEnv = process.env): string {
+  const raw = env.DEPUTY_TOKEN_PATH?.trim();
+  return raw && raw.length > 0 ? raw : defaultTokenPath();
+}
+
 const rawEnvSchema = z.object({
   DEPUTY_CLIENT_ID: z.string().trim().min(1, 'DEPUTY_CLIENT_ID is required'),
   DEPUTY_CLIENT_SECRET: z.string().trim().min(1, 'DEPUTY_CLIENT_SECRET is required'),
