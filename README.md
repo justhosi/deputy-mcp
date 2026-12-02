@@ -13,12 +13,19 @@ A TypeScript MCP (Model Context Protocol) server for [Deputy](https://www.deputy
 
 ## 1. OAuth Client Setup
 
-1. Create a free developer account at [once.deputy.com](https://once.deputy.com).
-2. Register a new OAuth 2.0 client with redirect URI:
-   ```
-   http://localhost:8788/callback
-   ```
-3. Copy your `client_id` and `client_secret` into `.env` (see `.env.example`).
+Create your own OAuth client in Deputy — do **not** reuse or edit an OAuth client that belongs to another integration (for example an existing client registered by a third-party tool); leave those untouched.
+
+Beginner step-by-step:
+
+1. Log in to your Deputy account in the browser ([once.deputy.com](https://once.deputy.com)).
+2. Open <https://once.deputy.com/my/oauth_clients>.
+3. Click **New OAuth Client**.
+4. Fill in the form:
+   - **Name:** anything recognisable, e.g. `deputy-mcp (local OpenCode)`
+   - **Description:** optional, e.g. `Personal MCP server for my shifts`
+   - **Redirect Uri:** `http://localhost:8788/callback`
+5. Click **Save**.
+6. Copy the shown **Client Id** and **Client Secret** — you will need them for the configuration below (`.env`, `DEPUTY_CLIENT_ID` / `DEPUTY_CLIENT_SECRET`; see `.env.example`).
 
 ---
 
@@ -43,43 +50,57 @@ A TypeScript MCP (Model Context Protocol) server for [Deputy](https://www.deputy
 
 ## 3. Running from Source
 
+Requires Node.js >= 22.
+
 ```bash
 npm install
 npm run build
-cp .env.example .env
+npm link    # installs the deputy-mcp CLI globally (adds deputy-mcp to PATH)
+cp .env.example .env    # read by `docker compose`; the CLI itself does not load .env
 # Fill in DEPUTY_CLIENT_ID and DEPUTY_CLIENT_SECRET in .env
 ```
 
-### Login & CLI commands
+After `npm link`, the CLI is available globally as `deputy-mcp`:
 
 ```bash
-node dist/cli.js login    # Opens browser, listens on localhost:8788/callback
-node dist/cli.js status   # Shows login status, endpoint, and token expiry
-node dist/cli.js logout   # Removes stored tokens
-node dist/cli.js serve    # Starts stdio MCP server
-node dist/cli.js serve --http  # Starts Streamable HTTP server on /mcp
+deputy-mcp status    # Shows login status, endpoint, and token expiry
+deputy-mcp login     # Opens browser, listens on localhost:8788/callback
+deputy-mcp logout    # Removes stored tokens
+deputy-mcp serve     # Starts stdio MCP server
+deputy-mcp serve --http  # Starts Streamable HTTP server on /mcp
 ```
+
+Note: `login` and `serve` need `DEPUTY_CLIENT_ID`, `DEPUTY_CLIENT_SECRET`, and `DEPUTY_REDIRECT_URI` exported in your shell. The CLI reads the environment only — it does not load `.env` itself, so source it first (`set -a; . ./.env; set +a`) or export the values by hand. The easiest login path, if your MCP client is already connected, is the in-chat `deputy_login` tool — call it, open the returned URL in your browser, and the callback completes automatically.
 
 ---
 
-## 4. Antigravity Configuration
+## 4. MCP Client Configuration (OpenCode example)
 
 ### Option A: stdio (local)
 
 ```json
 {
-  "mcpServers": {
+  "mcp": {
     "deputy": {
-      "command": "node",
-      "args": ["/path/to/home/dev/deputy-mcp/dist/cli.js", "serve"],
-      "env": {
+      "type": "local",
+      "command": [
+        "node",
+        "/path/to/deputy-mcp/dist/cli.js",
+        "serve"
+      ],
+      "environment": {
         "DEPUTY_CLIENT_ID": "your-client-id",
-        "DEPUTY_CLIENT_SECRET": "your-client-secret"
-      }
+        "DEPUTY_CLIENT_SECRET": "your-client-secret",
+        "DEPUTY_REDIRECT_URI": "http://localhost:8788/callback"
+      },
+      "enabled": true,
+      "timeout": 60000
     }
   }
 }
 ```
+
+> Adjust the Node path and the `cli.js` path to your machine (`which node`, repo location). If the tools do not appear in your MCP client after editing the config, restart the client.
 
 ### Option B: Streamable HTTP (local or Docker)
 
@@ -146,3 +167,23 @@ npm run typecheck # TypeScript strict check
 npm run lint      # ESLint
 npm run inspect   # Launch MCP Inspector against stdio server
 ```
+
+---
+
+## 8. Verified on this machine (2026-12-02)
+
+- `npm run build`, `npm run typecheck`, and `npm test` (34 tests) all pass on Node 26 (mise-installed).
+- Installed globally with `npm link` → `deputy-mcp` CLI on PATH; registered as a local MCP server in `~/.config/opencode/opencode.json`.
+- Login succeeded via the in-chat `deputy_login` tool with the browser callback on `127.0.0.1:8788/callback`. Tokens are stored at `~/.config/deputy-mcp/tokens.json` (permissions `0600`) and expire after ~24h with automatic refresh.
+- Read tools verified end-to-end: `deputy_auth_status`, `deputy_whoami`, `deputy_next_shift`, `deputy_list_open_shifts` (no upcoming or open shifts at that moment).
+- Write tools remain gated by default: `confirm=false` previews work, `confirm=true` is blocked unless `DEPUTY_ENABLE_UNVERIFIED_WRITES=true`.
+
+---
+
+## 9. Troubleshooting
+
+- **Callback port busy:** the local login flow binds port `8788` — make sure it is free before logging in.
+- **Browser callback cannot reach the server:** use the paste-back flow instead — call `deputy_login`, open the returned URL in your browser, then paste the full redirected callback URL into `deputy_login_complete`.
+- **Token expiry:** tokens are refreshed automatically (~24h lifetime); if login state is unclear, check `deputy-mcp status` or the `deputy_auth_status` tool.
+- **Other OAuth clients:** do not edit or delete OAuth clients owned by other integrations; only your own `deputy-mcp` client.
+- **Hide write tools:** set `DEPUTY_READ_ONLY=true` to hide all write tools from the MCP client.
