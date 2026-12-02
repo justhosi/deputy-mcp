@@ -221,8 +221,9 @@ export function registerSwapTools(
           shiftId,
           details: afterDetails,
         };
+        const pastTense = action === 'accept' ? 'accepted' : 'declined';
         return {
-          content: [{ type: 'text', text: `Swap ${action}ed for shift #${shiftId}.` }],
+          content: [{ type: 'text', text: `Swap ${pastTense} for shift #${shiftId}.` }],
           structuredContent: result as unknown as Record<string, unknown>,
         };
       } catch (err) {

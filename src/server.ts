@@ -22,6 +22,26 @@ export interface ServerDeps {
 }
 
 /**
+ * Builds shared auth/API dependencies once so multiple MCP sessions (e.g. over HTTP)
+ * share the same OAuth refresh lock, login state, and metadata cache.
+ */
+export function createServerDeps(config: AppConfig): Required<ServerDeps> {
+  const tokenStore = new TokenStore(config.deputyTokenPath);
+  const oauthProvider = new OAuthProvider({
+    clientId: config.deputyClientId,
+    clientSecret: config.deputyClientSecret,
+    redirectUri: config.deputyRedirectUri,
+    tokenStore,
+  });
+  const loginManager = new LoginSessionManager(oauthProvider);
+  const deputyClient = new DeputyClient({
+    oauthProvider,
+    timezoneOverride: config.deputyTimezone,
+  });
+  return { tokenStore, oauthProvider, loginManager, deputyClient };
+}
+
+/**
  * Creates and configures the Deputy MCP server instance with registered tools.
  */
 export function createServer(config: AppConfig, deps: ServerDeps = {}): McpServer {

@@ -3,7 +3,8 @@ import { LoginSessionManager } from './auth/loginFlow.js';
 import { OAuthProvider } from './auth/OAuthProvider.js';
 import { TokenStore } from './auth/tokenStore.js';
 import { loadConfig, resolveTokenPath } from './config.js';
-import { createServer } from './server.js';
+import { createServer, createServerDeps } from './server.js';
+import { startHttpTransport } from './transports/http.js';
 import { startStdioTransport } from './transports/stdio.js';
 import { formatToolError } from './util/errors.js';
 import { logger } from './util/logger.js';
@@ -120,7 +121,9 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   const config = loadConfig(env);
 
   if (config.mcpTransport === 'http') {
-    throw new Error('HTTP transport is not yet implemented (scheduled for M6).');
+    const sharedDeps = createServerDeps(config);
+    await startHttpTransport(config, () => createServer(config, sharedDeps));
+    return;
   }
 
   const server = createServer(config);
