@@ -22,7 +22,7 @@
   the three `DEPUTY_*` variables by hand.
 - Personal identifiers (Deputy subdomain, email, user/employee IDs, local home
   paths) scrubbed from `TECHNICAL.md`, `HANDOFF.md` and README config example.
-- Committed as `51f55bb` (`docs: document installation and login workflow`).
+- Committed as `6c98ada` (`docs: document installation and login workflow`).
   Reviewed-by trailer present; tests, typecheck and lint all pass. Not pushed.
 
 ## What remains / next steps (Slice 2/2 — push)
