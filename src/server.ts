@@ -3,7 +3,9 @@ import { LoginSessionManager } from './auth/loginFlow.js';
 import { OAuthProvider } from './auth/OAuthProvider.js';
 import { TokenStore } from './auth/tokenStore.js';
 import type { AppConfig } from './config.js';
+import { DeputyClient } from './deputy/client.js';
 import { registerAuthTools } from './tools/auth.js';
+import { registerReadTools } from './tools/read.js';
 import { logger } from './util/logger.js';
 
 export const SERVER_NAME = 'deputy-mcp';
@@ -13,6 +15,7 @@ export interface ServerDeps {
   tokenStore?: TokenStore;
   oauthProvider?: OAuthProvider;
   loginManager?: LoginSessionManager;
+  deputyClient?: DeputyClient;
 }
 
 /**
@@ -34,6 +37,12 @@ export function createServer(config: AppConfig, deps: ServerDeps = {}): McpServe
       tokenStore,
     });
   const loginManager = deps.loginManager ?? new LoginSessionManager(oauthProvider);
+  const deputyClient =
+    deps.deputyClient ??
+    new DeputyClient({
+      oauthProvider,
+      timezoneOverride: config.deputyTimezone,
+    });
 
   const server = new McpServer({
     name: SERVER_NAME,
@@ -73,6 +82,7 @@ export function createServer(config: AppConfig, deps: ServerDeps = {}): McpServe
   );
 
   registerAuthTools(server, oauthProvider, loginManager);
+  registerReadTools(server, deputyClient);
 
   return server;
 }
