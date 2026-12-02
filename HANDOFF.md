@@ -23,19 +23,25 @@
 - Personal identifiers (Deputy subdomain, email, user/employee IDs, local home
   paths) scrubbed from `TECHNICAL.md`, `HANDOFF.md` and README config example.
 - Committed as `6c98ada` (`docs: document installation and login workflow`).
-  Reviewed-by trailer present; tests, typecheck and lint all pass. Not pushed.
+  Reviewed-by trailer present; tests, typecheck and lint all pass.
 
-## What remains / next steps (Slice 2/2 — push)
-1. USER DECIDED (2026-12-02): rewrite commit authorship to
-   `justhosi@users.noreply.github.com` before pushing publicly. No remote exists
-   yet, so the rewrite is safe. Keep author names unchanged.
-2. No git remote is configured. `gh` is authenticated as GitHub user `justhosi`.
-   Create a new PUBLIC repo with `gh repo create` and push `main` (publisher only,
-   after the user's explicit permission — already given: "push it in a new public
-   github repo").
-3. Re-run the secret scan after the rewrite: client ID, client secret, token
-   values, subdomain, personal email and local home paths must not appear in
-   tracked files or commit metadata.
+## Slice 2/2 — completed (history scrub + public push)
+- All commits rewritten to author/committer `justhosi@users.noreply.github.com`
+  (user chose this over pushing the personal email publicly).
+- A second `git filter-branch` removed the literal local home path from all
+  historical file trees and commit messages. Reviewer verified PASS: no client
+  ID/secret, token, Deputy subdomain, personal email or local home path remains
+  in any object; 34/34 tests still pass.
+- Publisher created the PUBLIC repo `justhosi/deputy-mcp` and pushed `main`
+  (11 commits, tip `626b017`). Live at https://github.com/justhosi/deputy-mcp.
+- Repo-local `user.email` is now `justhosi@users.noreply.github.com` so future
+  commits stay clean; global git config was not changed.
+
+## What remains / next steps
+1. Nothing is required for the install or publish — both are complete.
+2. Optional: move the §8 "Verified on this machine" dev log out of the public
+   README into local notes; keep credentials only in the local notes file and
+   the OpenCode config (both outside the repo).
 
 ## Gotchas (continued)
 - Restart OpenCode if the `deputy` tools do not appear in a fresh session.
