@@ -163,66 +163,69 @@ export class DeputyClient {
           'NETWORK_ERROR',
         );
       }
-      clearTimeout(timer);
 
-      if (response.status === 401) {
-        if (!refreshedAfter401) {
-          refreshedAfter401 = true;
-          token = await this.oauthProvider.refresh(token.refresh_token);
-          if (method === 'GET') {
-            // Do not count a 401 token refresh against the network/5xx retry budget
-            attempt--;
-            continue;
-          }
-          // For POST, do not automatically retry the mutation; ask caller/user to re-submit
-          throw new DeputyMcpError(
-            'Access token expired and was refreshed; please confirm and retry the action.',
-            'TOKEN_REFRESHED',
-            401,
-          );
-        }
-        throw new AuthError('Not logged in, run deputy_login', 401);
-      }
-
-      if (response.status === 429 && method === 'GET' && attempt < maxAttempts) {
-        const waitMs = parseRetryAfterMs(response.headers.get('Retry-After'));
-        logger.warn('Deputy GET rate limited (429); backing off', { path, attempt, waitMs });
-        await this.sleepFn(waitMs);
-        continue;
-      }
-
-      if (response.status >= 500 && method === 'GET' && attempt < maxAttempts) {
-        logger.warn('Deputy GET server error; retrying', {
-          path,
-          attempt,
-          status: response.status,
-        });
-        await this.sleepFn(250 * attempt);
-        continue;
-      }
-
-      if (!response.ok) {
-        let detail: string | undefined;
-        try {
-          const text = await response.text();
-          if (text) {
-            try {
-              const parsed = JSON.parse(text) as { error?: { message?: string }; message?: string };
-              detail = parsed.error?.message ?? parsed.message ?? text.slice(0, 160);
-            } catch {
-              detail = text.slice(0, 160);
+      try {
+        if (response.status === 401) {
+          if (!refreshedAfter401) {
+            refreshedAfter401 = true;
+            token = await this.oauthProvider.refresh(token.refresh_token);
+            if (method === 'GET') {
+              // Do not count a 401 token refresh against the network/5xx retry budget
+              attempt--;
+              continue;
             }
+            // For POST, do not automatically retry the mutation; ask caller/user to re-submit
+            throw new DeputyMcpError(
+              'Access token expired and was refreshed; please confirm and retry the action.',
+              'TOKEN_REFRESHED',
+              401,
+            );
           }
-        } catch {
-          // ignore body read failures
+          throw new AuthError('Not logged in, run deputy_login', 401);
         }
-        throw mapHttpError(response.status, detail);
-      }
 
-      if (response.status === 204) {
-        return undefined as T;
+        if (response.status === 429 && method === 'GET' && attempt < maxAttempts) {
+          const waitMs = parseRetryAfterMs(response.headers.get('Retry-After'));
+          logger.warn('Deputy GET rate limited (429); backing off', { path, attempt, waitMs });
+          await this.sleepFn(waitMs);
+          continue;
+        }
+
+        if (response.status >= 500 && method === 'GET' && attempt < maxAttempts) {
+          logger.warn('Deputy GET server error; retrying', {
+            path,
+            attempt,
+            status: response.status,
+          });
+          await this.sleepFn(250 * attempt);
+          continue;
+        }
+
+        if (!response.ok) {
+          let detail: string | undefined;
+          try {
+            const text = await response.text();
+            if (text) {
+              try {
+                const parsed = JSON.parse(text) as { error?: { message?: string }; message?: string };
+                detail = parsed.error?.message ?? parsed.message ?? text.slice(0, 160);
+              } catch {
+                detail = text.slice(0, 160);
+              }
+            }
+          } catch {
+            // ignore body read failures
+          }
+          throw mapHttpError(response.status, detail);
+        }
+
+        if (response.status === 204) {
+          return undefined as T;
+        }
+        return (await response.json()) as T;
+      } finally {
+        clearTimeout(timer);
       }
-      return (await response.json()) as T;
     }
 
     throw new DeputyMcpError('Deputy API request failed after retries', 'RETRY_EXHAUSTED');

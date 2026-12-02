@@ -18,10 +18,20 @@ const tokenResponseSchema = z.object({
 
 export function normalizeEndpoint(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, '');
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-    return trimmed;
+  const withScheme =
+    trimmed.startsWith('http://') || trimmed.startsWith('https://')
+      ? trimmed
+      : `https://${trimmed}`;
+
+  const parsed = new URL(withScheme);
+  const isLocalhost =
+    parsed.hostname === 'localhost' ||
+    parsed.hostname === '127.0.0.1' ||
+    parsed.hostname === '[::1]';
+  if (parsed.protocol !== 'https:' && !isLocalhost) {
+    throw new AuthError('Deputy endpoint must use HTTPS (http:// is only allowed for localhost)');
   }
-  return `https://${trimmed}`;
+  return withScheme;
 }
 
 export interface OAuthProviderOptions {

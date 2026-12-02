@@ -6,6 +6,7 @@ import type { AppConfig } from './config.js';
 import { DeputyClient } from './deputy/client.js';
 import { registerAuthTools } from './tools/auth.js';
 import { registerReadTools } from './tools/read.js';
+import { registerTakeTools } from './tools/take.js';
 import { logger } from './util/logger.js';
 
 export const SERVER_NAME = 'deputy-mcp';
@@ -83,6 +84,10 @@ export function createServer(config: AppConfig, deps: ServerDeps = {}): McpServe
 
   registerAuthTools(server, oauthProvider, loginManager);
   registerReadTools(server, deputyClient);
+
+  if (!config.deputyReadOnly) {
+    registerTakeTools(server, deputyClient, config);
+  }
 
   return server;
 }
