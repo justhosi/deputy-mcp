@@ -5,7 +5,9 @@ import { TokenStore } from './auth/tokenStore.js';
 import type { AppConfig } from './config.js';
 import { DeputyClient } from './deputy/client.js';
 import { registerAuthTools } from './tools/auth.js';
+import { registerOfferTools } from './tools/offer.js';
 import { registerReadTools } from './tools/read.js';
+import { registerSwapTools } from './tools/swap.js';
 import { registerTakeTools } from './tools/take.js';
 import { logger } from './util/logger.js';
 
@@ -87,6 +89,8 @@ export function createServer(config: AppConfig, deps: ServerDeps = {}): McpServe
 
   if (!config.deputyReadOnly) {
     registerTakeTools(server, deputyClient, config);
+    registerSwapTools(server, deputyClient, config);
+    registerOfferTools(server, deputyClient, config);
   }
 
   return server;

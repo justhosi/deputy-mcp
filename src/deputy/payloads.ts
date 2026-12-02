@@ -70,3 +70,54 @@ export function buildConfirmShiftPayload(shiftId: number): Record<string, unknow
     Id: shiftId,
   };
 }
+
+// UNVERIFIED: confirm via docs/api-notes.md
+export function buildRequestSwapPayload(
+  myShiftId: number,
+  targetShiftId: number,
+  message?: string,
+): Record<string, unknown> {
+  return {
+    Roster: myShiftId,
+    TargetRoster: targetShiftId,
+    ...(message ? { Message: message } : {}),
+  };
+}
+
+// UNVERIFIED: confirm via docs/api-notes.md
+export function buildRespondSwapPayload(
+  shiftId: number,
+  action: 'accept' | 'decline',
+): Record<string, unknown> {
+  return {
+    Roster: shiftId,
+    Action: action,
+  };
+}
+
+// UNVERIFIED: confirm via docs/api-notes.md
+export function buildCancelSwapPayload(shiftId: number): Record<string, unknown> {
+  return {
+    Roster: shiftId,
+  };
+}
+
+// UNVERIFIED: confirm via docs/api-notes.md
+export function buildOfferShiftPayload(
+  shiftId: number,
+  employeeIds?: readonly number[],
+  message?: string,
+): Record<string, unknown> {
+  return {
+    Roster: shiftId,
+    ...(employeeIds && employeeIds.length > 0 ? { Employees: employeeIds } : {}),
+    ...(message ? { Message: message } : {}),
+  };
+}
+
+// UNVERIFIED: confirm via docs/api-notes.md
+export function buildCancelOfferPayload(shiftId: number): Record<string, unknown> {
+  return {
+    Roster: shiftId,
+  };
+}
