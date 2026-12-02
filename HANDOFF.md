@@ -34,8 +34,8 @@
    after the user's explicit permission — already given: "push it in a new public
    github repo").
 3. Re-run the secret scan after the rewrite: client ID, client secret, token
-   values, subdomain, personal email and `/path/to/home` must not appear in tracked
-   files or commit metadata.
+   values, subdomain, personal email and local home paths must not appear in
+   tracked files or commit metadata.
 
 ## Gotchas (continued)
 - Restart OpenCode if the `deputy` tools do not appear in a fresh session.
