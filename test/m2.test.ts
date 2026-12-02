@@ -254,6 +254,34 @@ describe('OAuthProvider & LoginSessionManager (mock OAuth server)', () => {
     ).rejects.toThrow(/No login in progress/i);
     expect(mockState.tokenRequests).toHaveLength(0);
   });
+
+  it('binds callback server to configured DEPUTY_CALLBACK_HOST', async () => {
+    const cfg = loadConfig({
+      DEPUTY_CLIENT_ID: 'cid',
+      DEPUTY_CLIENT_SECRET: 'csec',
+      DEPUTY_CALLBACK_HOST: '0.0.0.0',
+    });
+    expect(cfg.deputyCallbackHost).toBe('0.0.0.0');
+
+    const store = new TokenStore(path.join(tmpDir, 'tokens.json'));
+    const oauth = new OAuthProvider({
+      clientId: 'cid',
+      clientSecret: 'csec',
+      redirectUri: 'http://localhost:18793/callback',
+      tokenStore: store,
+      authorizeUrl: `${mockServer.baseUrl}/my/oauth/login`,
+      tokenUrl: `${mockServer.baseUrl}/my/oauth/access_token`,
+    });
+    const loginManager = new LoginSessionManager(oauth, { callbackHost: cfg.deputyCallbackHost });
+    const session = await loginManager.startLogin({ timeoutMs: 5000 });
+    expect(session.callbackListening).toBe(true);
+
+    const cbRes = await fetch(
+      `http://127.0.0.1:18793/callback?code=docker-code&state=${session.state}`,
+    );
+    expect(cbRes.status).toBe(200);
+    await session.completionPromise;
+  });
 });
 
 describe('MCP auth tools (in-memory client)', () => {

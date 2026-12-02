@@ -85,7 +85,9 @@ async function runLogin(): Promise<void> {
     redirectUri: config.deputyRedirectUri,
     tokenStore,
   });
-  const loginManager = new LoginSessionManager(oauth);
+  const loginManager = new LoginSessionManager(oauth, {
+    callbackHost: config.deputyCallbackHost,
+  });
   const tokens = await loginManager.loginViaCli();
   process.stdout.write(
     `Login successful!\nEndpoint: ${tokens.endpoint}\nExpires: ${new Date(tokens.expires_at).toISOString()}\n`,

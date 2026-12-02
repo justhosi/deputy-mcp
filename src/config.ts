@@ -41,6 +41,11 @@ const rawEnvSchema = z.object({
     .trim()
     .url('DEPUTY_REDIRECT_URI must be a valid URL')
     .default('http://localhost:8788/callback'),
+  DEPUTY_CALLBACK_HOST: z
+    .string()
+    .trim()
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : undefined)),
   DEPUTY_TOKEN_PATH: z
     .string()
     .trim()
@@ -76,6 +81,7 @@ export interface AppConfig {
   deputyClientId: string;
   deputyClientSecret: string;
   deputyRedirectUri: string;
+  deputyCallbackHost?: string;
   deputyTokenPath: string;
   deputyTimezone?: string;
   deputyReadOnly: boolean;
@@ -110,6 +116,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     deputyClientId: data.DEPUTY_CLIENT_ID,
     deputyClientSecret: data.DEPUTY_CLIENT_SECRET,
     deputyRedirectUri: data.DEPUTY_REDIRECT_URI,
+    deputyCallbackHost: data.DEPUTY_CALLBACK_HOST,
     deputyTokenPath: data.DEPUTY_TOKEN_PATH,
     deputyTimezone: data.DEPUTY_TIMEZONE,
     deputyReadOnly: data.DEPUTY_READ_ONLY,

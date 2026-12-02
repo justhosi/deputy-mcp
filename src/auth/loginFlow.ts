@@ -62,12 +62,14 @@ export interface StartedLogin {
  */
 export class LoginSessionManager {
   private readonly oauthProvider: OAuthProvider;
+  private readonly callbackHost?: string;
   private pendingState: { value: string; createdAt: number } | null = null;
   private activeServer: http.Server | null = null;
   private activeTimer: NodeJS.Timeout | null = null;
 
-  constructor(oauthProvider: OAuthProvider) {
+  constructor(oauthProvider: OAuthProvider, options?: { callbackHost?: string }) {
     this.oauthProvider = oauthProvider;
+    this.callbackHost = options?.callbackHost;
   }
 
   async stopCallbackServer(): Promise<void> {
@@ -93,7 +95,8 @@ export class LoginSessionManager {
     const redirect = new URL(this.oauthProvider.redirectUri);
     const expectedPath = redirect.pathname || '/callback';
     const port = redirect.port ? Number(redirect.port) : redirect.protocol === 'https:' ? 443 : 80;
-    const hostname = redirect.hostname === 'localhost' ? '127.0.0.1' : redirect.hostname;
+    const hostname =
+      this.callbackHost ?? (redirect.hostname === 'localhost' ? '127.0.0.1' : redirect.hostname);
 
     let resolveCompletion!: (tokens: StoredTokens) => void;
     let rejectCompletion!: (err: Error) => void;

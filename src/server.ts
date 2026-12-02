@@ -33,7 +33,9 @@ export function createServerDeps(config: AppConfig): Required<ServerDeps> {
     redirectUri: config.deputyRedirectUri,
     tokenStore,
   });
-  const loginManager = new LoginSessionManager(oauthProvider);
+  const loginManager = new LoginSessionManager(oauthProvider, {
+    callbackHost: config.deputyCallbackHost,
+  });
   const deputyClient = new DeputyClient({
     oauthProvider,
     timezoneOverride: config.deputyTimezone,
@@ -59,7 +61,9 @@ export function createServer(config: AppConfig, deps: ServerDeps = {}): McpServe
       redirectUri: config.deputyRedirectUri,
       tokenStore,
     });
-  const loginManager = deps.loginManager ?? new LoginSessionManager(oauthProvider);
+  const loginManager =
+    deps.loginManager ??
+    new LoginSessionManager(oauthProvider, { callbackHost: config.deputyCallbackHost });
   const deputyClient =
     deps.deputyClient ??
     new DeputyClient({
