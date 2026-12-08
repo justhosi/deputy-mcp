@@ -100,7 +100,9 @@ describe('MCP swap and offer tools', () => {
         }
       }
       if (/^\/api\/v1\/my\/roster\/\d+\/swapdetails$/.test(pathPart)) {
-        return new Response(JSON.stringify({ SwapStatus: 'pending' }), { status: 200 });
+        return new Response(JSON.stringify({ SwapStatus: 'pending', SourceRoster: 101 }), {
+          status: 200,
+        });
       }
       if (/^\/api\/v1\/my\/roster\/\d+\/offer\/status$/.test(pathPart)) {
         return new Response(JSON.stringify({ Offered: true }), { status: 200 });
@@ -144,18 +146,18 @@ describe('MCP swap and offer tools', () => {
     expect(names).not.toContain('deputy_cancel_offer');
   });
 
-  it('allows preview but blocks confirm=true when DEPUTY_ENABLE_UNVERIFIED_WRITES=false', async () => {
+  it('allows preview but blocks confirm=true on unverified cancel_offer when DEPUTY_ENABLE_UNVERIFIED_WRITES=false', async () => {
     const { client: c, postCalls } = await setup({ DEPUTY_ENABLE_UNVERIFIED_WRITES: 'false' });
 
     const preview = await c.callTool({
-      name: 'deputy_offer_shift',
+      name: 'deputy_cancel_offer',
       arguments: { shiftId: 101, confirm: false },
     });
     expect(preview.isError).not.toBe(true);
-    expect(preview.structuredContent).toMatchObject({ preview: true, action: 'offer_shift' });
+    expect(preview.structuredContent).toMatchObject({ preview: true, action: 'cancel_offer' });
 
     const blocked = await c.callTool({
-      name: 'deputy_offer_shift',
+      name: 'deputy_cancel_offer',
       arguments: { shiftId: 101, confirm: true },
     });
     expect(blocked.isError).toBe(true);
@@ -192,7 +194,10 @@ describe('MCP swap and offer tools', () => {
       myShiftId: 101,
       targetShiftId: 302,
     });
-    expect(postCalls[0]!.path).toBe('/api/v1/my/roster/101/swap/request');
+    expect(postCalls[0]).toEqual({
+      path: '/api/v1/my/roster/101/swap/request',
+      body: { arrRosterId: [302], strRequestMessage: 'Please swap' },
+    });
 
     // Respond swap: accept overlapping 301 blocked, decline 301 allowed, accept 302 allowed
     const acceptBlocked = await c.callTool({
@@ -203,17 +208,23 @@ describe('MCP swap and offer tools', () => {
 
     const declineOk = await c.callTool({
       name: 'deputy_respond_swap',
-      arguments: { shiftId: 301, action: 'decline', confirm: true },
+      arguments: { shiftId: 301, action: 'decline', message: 'Busy', confirm: true },
     });
     expect(declineOk.structuredContent).toMatchObject({ confirmed: true, status: 'swap_declined' });
-    expect(postCalls[1]!.path).toBe('/api/v1/my/roster/301/swap/decline');
+    expect(postCalls[1]).toEqual({
+      path: '/api/v1/my/roster/301/swap/decline',
+      body: { intSourceRosterId: 101, strDeclinedMessage: 'Busy' },
+    });
 
     const acceptOk = await c.callTool({
       name: 'deputy_respond_swap',
       arguments: { shiftId: 302, action: 'accept', confirm: true },
     });
     expect(acceptOk.structuredContent).toMatchObject({ confirmed: true, status: 'swap_accepted' });
-    expect(postCalls[2]!.path).toBe('/api/v1/my/roster/302/swap/accept');
+    expect(postCalls[2]).toEqual({
+      path: '/api/v1/my/roster/302/swap/accept',
+      body: { intSourceRosterId: 101 },
+    });
 
     // Cancel swap
     const cancelOk = await c.callTool({
@@ -232,7 +243,10 @@ describe('MCP swap and offer tools', () => {
       arguments: { shiftId: 101, employeeIds: [7, 8], message: 'Up for grabs', confirm: true },
     });
     expect(offerOk.structuredContent).toMatchObject({ confirmed: true, status: 'offered', shiftId: 101 });
-    expect(postCalls[0]!.path).toBe('/api/v1/my/roster/101/offer');
+    expect(postCalls[0]).toEqual({
+      path: '/api/v1/my/roster/101/offer',
+      body: { arrEmployeeId: [7, 8], strOpenShiftMessage: 'Up for grabs' },
+    });
 
     const cancelPreview = await c.callTool({
       name: 'deputy_cancel_offer',

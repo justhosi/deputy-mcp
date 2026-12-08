@@ -6,3 +6,5 @@ coverage/
 !.env.example
 tokens.json
 *.log
+__pycache__/
+*.py[cod]

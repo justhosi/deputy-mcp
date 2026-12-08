@@ -46,6 +46,7 @@ describe('MCP take/bid/withdraw/confirm tools', () => {
 
     const futureStart = Math.floor(Date.now() / 1000) + 86400;
     const futureEnd = futureStart + 8 * 3600;
+    const getCalls: string[] = [];
     const postCalls: Array<{ path: string; body: unknown }> = [];
     let bidWithdrawn = false;
 
@@ -61,6 +62,7 @@ describe('MCP take/bid/withdraw/confirm tools', () => {
         }
         return new Response(JSON.stringify({ ok: true }), { status: 200 });
       }
+      getCalls.push(pathPart);
 
       if (pathPart === '/api/v1/my/setup') {
         return new Response(
@@ -167,7 +169,7 @@ describe('MCP take/bid/withdraw/confirm tools', () => {
 
     client = new Client({ name: 'test-client', version: '1.0.0' });
     await client.connect(ct);
-    return { client, postCalls };
+    return { client, getCalls, postCalls };
   }
 
   it('hides write tools when DEPUTY_READ_ONLY=true', async () => {
@@ -180,7 +182,7 @@ describe('MCP take/bid/withdraw/confirm tools', () => {
     expect(names).toContain('deputy_list_open_shifts');
   });
 
-  it('allows preview (confirm=false) when DEPUTY_ENABLE_UNVERIFIED_WRITES=false, but blocks confirm=true', async () => {
+  it('allows verified claim_open_shift even when DEPUTY_ENABLE_UNVERIFIED_WRITES=false and sends intRosterArray', async () => {
     const { client: c, postCalls } = await setup({ DEPUTY_ENABLE_UNVERIFIED_WRITES: 'false' });
 
     const preview = await c.callTool({
@@ -190,13 +192,16 @@ describe('MCP take/bid/withdraw/confirm tools', () => {
     expect(preview.isError).not.toBe(true);
     expect(preview.structuredContent).toMatchObject({ preview: true, claimMode: 'claim' });
 
-    const blocked = await c.callTool({
+    const confirmed = await c.callTool({
       name: 'deputy_take_open_shift',
       arguments: { shiftId: 203, confirm: true },
     });
-    expect(blocked.isError).toBe(true);
-    expect(JSON.stringify(blocked.content)).toMatch(/not yet verified/i);
-    expect(postCalls).toHaveLength(0);
+    expect(confirmed.isError).not.toBe(true);
+    expect(postCalls).toHaveLength(1);
+    expect(postCalls[0]).toEqual({
+      path: '/api/v1/my/roster/open',
+      body: { intRosterArray: [203] },
+    });
   });
 
   it('blocks overlapping shifts unless allowOverlap=true, and handles claim vs bid', async () => {
@@ -231,10 +236,13 @@ describe('MCP take/bid/withdraw/confirm tools', () => {
       status: 'pending_approval',
       claimMode: 'bid',
     });
-    expect(postCalls[1]!.path).toBe('/api/v1/my/roster/bids/request');
+    expect(postCalls[1]).toEqual({
+      path: '/api/v1/my/roster/bids/request',
+      body: { intRosterArray: [202] },
+    });
   });
 
-  it('supports preview and confirm for deputy_withdraw_bid and deputy_confirm_shift', async () => {
+  it('supports preview and confirm for deputy_withdraw_bid and deputy_confirm_shift with verified payloads', async () => {
     const { client: c, postCalls } = await setup({ DEPUTY_ENABLE_UNVERIFIED_WRITES: 'true' });
 
     const withdrawPreview = await c.callTool({
@@ -252,7 +260,10 @@ describe('MCP take/bid/withdraw/confirm tools', () => {
       status: 'withdrawn',
       shiftId: 202,
     });
-    expect(postCalls[0]!.path).toBe('/api/v1/my/roster/bids/withdraw');
+    expect(postCalls[0]).toEqual({
+      path: '/api/v1/my/roster/bids/withdraw',
+      body: { intRosterArray: [202] },
+    });
 
     const confirmPreview = await c.callTool({
       name: 'deputy_confirm_shift',
@@ -268,6 +279,57 @@ describe('MCP take/bid/withdraw/confirm tools', () => {
       confirmed: true,
       status: 'confirmed',
     });
-    expect(postCalls[1]!.path).toBe('/api/v1/my/roster/confirm');
+    expect(postCalls[1]).toEqual({
+      path: '/api/v1/my/roster/confirm',
+      body: { intRosterArray: [101], blnConfirm: true },
+    });
+  });
+
+  it('calls listOpenShifts only once on normal confirm=true and sends 0 GETs / 1 POST on fast=true', async () => {
+    const { client: c, getCalls, postCalls } = await setup({
+      DEPUTY_ENABLE_UNVERIFIED_WRITES: 'true',
+    });
+
+    // Normal confirm=true: should call /v1/my/roster/open only ONCE (not twice)
+    const normalRes = await c.callTool({
+      name: 'deputy_take_open_shift',
+      arguments: { shiftId: 203, confirm: true },
+    });
+    expect(normalRes.isError).not.toBe(true);
+    expect(getCalls.filter((p) => p === '/api/v1/my/roster/open')).toHaveLength(1);
+    expect(postCalls).toHaveLength(1);
+
+    // fast=true claim: 0 GETs, 1 POST
+    getCalls.length = 0;
+    const fastClaim = await c.callTool({
+      name: 'deputy_take_open_shift',
+      arguments: { shiftId: 203, confirm: true, fast: true, claimMode: 'claim' },
+    });
+    expect(fastClaim.isError).not.toBe(true);
+    expect(fastClaim.structuredContent).toMatchObject({
+      confirmed: true,
+      status: 'assigned',
+      claimMode: 'claim',
+      fast: true,
+      shiftId: 203,
+    });
+    expect(getCalls).toHaveLength(0);
+    expect(postCalls[1]!.path).toBe('/api/v1/my/roster/open');
+
+    // fast=true bid: 0 GETs, 1 POST
+    const fastBid = await c.callTool({
+      name: 'deputy_take_open_shift',
+      arguments: { shiftId: 202, confirm: true, fast: true, claimMode: 'bid', comment: 'fast' },
+    });
+    expect(fastBid.isError).not.toBe(true);
+    expect(fastBid.structuredContent).toMatchObject({
+      confirmed: true,
+      status: 'pending_approval',
+      claimMode: 'bid',
+      fast: true,
+      shiftId: 202,
+    });
+    expect(getCalls).toHaveLength(0);
+    expect(postCalls[2]!.path).toBe('/api/v1/my/roster/bids/request');
   });
 });

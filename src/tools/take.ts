@@ -41,11 +41,61 @@ export function registerTakeTools(
           .boolean()
           .default(false)
           .describe('false (default) returns a preview; true sends the POST request.'),
+        fast: z
+          .boolean()
+          .default(false)
+          .describe(
+            '1-RTT fast path when confirm=true: skips pre-flight listOpenShifts and post-POST verification GETs (for callers that already listed and overlap-checked).',
+          ),
+        claimMode: z
+          .enum(['claim', 'bid'])
+          .optional()
+          .describe('Claim mode when fast=true ("claim" or "bid"; defaults to "claim").'),
       },
       annotations: WRITE_ANNOTATIONS,
     },
-    async ({ shiftId, comment, allowOverlap, confirm }) => {
+    async ({ shiftId, comment, allowOverlap, confirm, fast, claimMode }) => {
       try {
+        if (confirm && fast) {
+          const mode = claimMode ?? 'claim';
+          const action = mode === 'claim' ? 'claim_open_shift' : 'bid_open_shift';
+          assertWriteEnabled(action, config.deputyEnableUnverifiedWrites);
+
+          if (mode === 'claim') {
+            await deputy.post(
+              ENDPOINTS.MY_ROSTER_OPEN_CLAIM,
+              buildClaimOpenShiftPayload(shiftId, comment),
+            );
+            const result = {
+              confirmed: true,
+              status: 'assigned',
+              claimMode: 'claim',
+              fast: true,
+              shiftId,
+            };
+            return {
+              content: [{ type: 'text', text: `Assigned! Claimed open shift #${shiftId}.` }],
+              structuredContent: result as unknown as Record<string, unknown>,
+            };
+          }
+
+          await deputy.post(
+            ENDPOINTS.MY_ROSTER_BIDS_REQUEST,
+            buildBidOpenShiftPayload(shiftId, comment),
+          );
+          const result = {
+            confirmed: true,
+            status: 'pending_approval',
+            claimMode: 'bid',
+            fast: true,
+            shiftId,
+          };
+          return {
+            content: [{ type: 'text', text: `Pending approval: bid submitted for shift #${shiftId}.` }],
+            structuredContent: result as unknown as Record<string, unknown>,
+          };
+        }
+
         const { openShifts } = await deputy.listOpenShifts();
         const target = openShifts.find((s) => s.id === shiftId);
         if (!target) {
@@ -97,28 +147,12 @@ export function registerTakeTools(
 
         assertWriteEnabled(action, config.deputyEnableUnverifiedWrites);
 
-        // Re-check latest state immediately before POST
-        const latest = await deputy.listOpenShifts();
-        const rechecked = latest.openShifts.find((s) => s.id === shiftId);
-        if (!rechecked) {
-          throw new DeputyMcpError(
-            `Open shift #${shiftId} was taken before confirmation could be sent.`,
-            'NOT_FOUND_OR_TAKEN',
-          );
-        }
-        if (rechecked.hasOverlap && !allowOverlap) {
-          throw new DeputyMcpError(
-            `Open shift #${shiftId} now overlaps with an existing shift; aborting.`,
-            'SHIFT_OVERLAP',
-          );
-        }
-
-        if (rechecked.claimMode === 'claim') {
+        if (target.claimMode === 'claim') {
           await deputy.post(
             ENDPOINTS.MY_ROSTER_OPEN_CLAIM,
             buildClaimOpenShiftPayload(shiftId, comment),
           );
-          const verified = await deputy.getShift(shiftId).catch(() => rechecked);
+          const verified = await deputy.getShift(shiftId).catch(() => target);
           const result = {
             confirmed: true,
             status: 'assigned',
@@ -150,7 +184,7 @@ export function registerTakeTools(
           content: [
             {
               type: 'text',
-              text: `Pending approval: bid submitted for shift #${shiftId} (${rechecked.humanTime}).`,
+              text: `Pending approval: bid submitted for shift #${shiftId} (${target.humanTime}).`,
             },
           ],
           structuredContent: result as unknown as Record<string, unknown>,

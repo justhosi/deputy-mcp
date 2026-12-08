@@ -12,18 +12,19 @@ export type WriteAction =
   | 'cancel_offer';
 
 /**
- * Per-action verification registry. Flip an action to `true` after confirming
- * its request body against a live capture in docs/api-notes.md.
+ * Per-action verification registry.
+ * 8 of 9 actions are verified from Deputy's production web-app bundle (docs/api-notes.md).
+ * cancel_offer remains false because the web app migrated it to /api/management/v2/shifts/offers:cancel.
  */
 export const VERIFIED_ACTIONS: Record<WriteAction, boolean> = {
-  claim_open_shift: false,
-  bid_open_shift: false,
-  withdraw_bid: false,
-  confirm_shift: false,
-  request_swap: false,
-  respond_swap: false,
-  cancel_swap: false,
-  offer_shift: false,
+  claim_open_shift: true,
+  bid_open_shift: true,
+  withdraw_bid: true,
+  confirm_shift: true,
+  request_swap: true,
+  respond_swap: true,
+  cancel_swap: true,
+  offer_shift: true,
   cancel_offer: false,
 };
 
@@ -41,81 +42,88 @@ export function assertWriteEnabled(action: WriteAction, enableUnverifiedWrites: 
   );
 }
 
-// UNVERIFIED: confirm via docs/api-notes.md
-export function buildClaimOpenShiftPayload(shiftId: number, comment?: string): Record<string, unknown> {
+// Verified via Deputy vite-next/index52.js (claimOpenShift)
+export function buildClaimOpenShiftPayload(
+  shiftId: number,
+  _comment?: string,
+): Record<string, unknown> {
   return {
-    Id: shiftId,
-    ...(comment ? { Comment: comment } : {}),
+    intRosterArray: [shiftId],
   };
 }
 
-// UNVERIFIED: confirm via docs/api-notes.md
-export function buildBidOpenShiftPayload(shiftId: number, comment?: string): Record<string, unknown> {
+// Verified via Deputy vite-next/index52.js (requestShiftBid)
+export function buildBidOpenShiftPayload(
+  shiftId: number,
+  _comment?: string,
+): Record<string, unknown> {
   return {
-    Roster: shiftId,
-    ...(comment ? { Comment: comment } : {}),
+    intRosterArray: [shiftId],
   };
 }
 
-// UNVERIFIED: confirm via docs/api-notes.md
+// Verified via Deputy vite-next/index52.js (withdrawShiftBid)
 export function buildWithdrawBidPayload(shiftId: number): Record<string, unknown> {
   return {
-    Roster: shiftId,
+    intRosterArray: [shiftId],
   };
 }
 
-// UNVERIFIED: confirm via docs/api-notes.md
+// Verified via Deputy vite-next/index52.js (confirmShift)
 export function buildConfirmShiftPayload(shiftId: number): Record<string, unknown> {
   return {
-    Id: shiftId,
+    intRosterArray: [shiftId],
+    blnConfirm: true,
   };
 }
 
-// UNVERIFIED: confirm via docs/api-notes.md
+// Verified via Deputy vite-next/index52.js (swap/request)
 export function buildRequestSwapPayload(
-  myShiftId: number,
+  _myShiftId: number,
   targetShiftId: number,
   message?: string,
 ): Record<string, unknown> {
   return {
-    Roster: myShiftId,
-    TargetRoster: targetShiftId,
-    ...(message ? { Message: message } : {}),
+    arrRosterId: [targetShiftId],
+    strRequestMessage: (message ?? '').trim(),
   };
 }
 
-// UNVERIFIED: confirm via docs/api-notes.md
+// Verified via Deputy vite-next/index52.js (swap/accept, swap/decline)
 export function buildRespondSwapPayload(
-  shiftId: number,
+  sourceShiftId: number,
   action: 'accept' | 'decline',
+  message?: string,
 ): Record<string, unknown> {
+  if (action === 'decline') {
+    return {
+      intSourceRosterId: sourceShiftId,
+      strDeclinedMessage: (message ?? '').trim(),
+    };
+  }
   return {
-    Roster: shiftId,
-    Action: action,
+    intSourceRosterId: sourceShiftId,
   };
 }
 
-// UNVERIFIED: confirm via docs/api-notes.md
-export function buildCancelSwapPayload(shiftId: number): Record<string, unknown> {
-  return {
-    Roster: shiftId,
-  };
+// Verified via Deputy vite-next/index52.js (swap/cancel sends no payload)
+export function buildCancelSwapPayload(_shiftId: number): Record<string, unknown> {
+  return {};
 }
 
-// UNVERIFIED: confirm via docs/api-notes.md
+// Verified via Deputy vite-next/index52.js (offer shift)
 export function buildOfferShiftPayload(
-  shiftId: number,
+  _shiftId: number,
   employeeIds?: readonly number[],
   message?: string,
 ): Record<string, unknown> {
   return {
-    Roster: shiftId,
-    ...(employeeIds && employeeIds.length > 0 ? { Employees: employeeIds } : {}),
-    ...(message ? { Message: message } : {}),
+    arrEmployeeId: employeeIds ? [...employeeIds] : [],
+    strOpenShiftMessage: (message ?? '').trim(),
   };
 }
 
-// UNVERIFIED: confirm via docs/api-notes.md
+// UNVERIFIED: confirm via docs/api-notes.md (web app migrated to /api/management/v2/shifts/offers:cancel)
 export function buildCancelOfferPayload(shiftId: number): Record<string, unknown> {
   return {
     Roster: shiftId,

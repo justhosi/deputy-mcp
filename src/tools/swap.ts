@@ -12,6 +12,25 @@ import {
 import { DeputyMcpError, formatToolError } from '../util/errors.js';
 import { findOverlappingShifts } from '../util/overlap.js';
 
+function extractSourceRosterId(details: Record<string, unknown>): number | undefined {
+  if (typeof details.SourceRoster === 'number' && details.SourceRoster > 0) {
+    return details.SourceRoster;
+  }
+  const incoming = details.ShiftSwapRequestIn;
+  if (Array.isArray(incoming) && incoming.length > 0 && typeof incoming[0] === 'object' && incoming[0] !== null) {
+    const first = incoming[0] as Record<string, unknown>;
+    if (typeof first.SourceRoster === 'number' && first.SourceRoster > 0) {
+      return first.SourceRoster;
+    }
+  } else if (incoming && typeof incoming === 'object') {
+    const obj = incoming as Record<string, unknown>;
+    if (typeof obj.SourceRoster === 'number' && obj.SourceRoster > 0) {
+      return obj.SourceRoster;
+    }
+  }
+  return undefined;
+}
+
 const SWAP_ANNOTATIONS = {
   readOnlyHint: false,
   destructiveHint: false,
@@ -136,8 +155,15 @@ export function registerSwapTools(
       description:
         'Accept or decline an incoming shift swap. Defaults to confirm=false (preview); checks overlaps when accepting unless allowOverlap=true.',
       inputSchema: {
-        shiftId: z.coerce.number().int().positive().describe('Shift ID associated with the swap.'),
+        shiftId: z.coerce.number().int().positive().describe('Target shift ID associated with the swap.'),
         action: z.enum(['accept', 'decline']).describe('Whether to accept or decline the swap.'),
+        sourceShiftId: z.coerce
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe('Requester source shift ID (SourceRoster); auto-resolved from swap details if omitted.'),
+        message: z.string().optional().describe('Optional decline message when action=decline.'),
         allowOverlap: z
           .boolean()
           .default(false)
@@ -149,12 +175,13 @@ export function registerSwapTools(
       },
       annotations: SWAP_ANNOTATIONS,
     },
-    async ({ shiftId, action, allowOverlap, confirm }) => {
+    async ({ shiftId, action, sourceShiftId, message, allowOverlap, confirm }) => {
       try {
         const [details, shift] = await Promise.all([
           deputy.getSwapDetails(shiftId),
           deputy.getShift(shiftId),
         ]);
+        const resolvedSourceId = sourceShiftId ?? extractSourceRosterId(details);
 
         let overlaps: Array<{ id: number; humanTime: string }> = [];
         if (action === 'accept') {
@@ -177,6 +204,8 @@ export function registerSwapTools(
             preview: true,
             action: 'respond_swap',
             swapAction: action,
+            sourceShiftId: resolvedSourceId,
+            message,
             shift,
             details,
             overlapsWith: overlaps,
@@ -195,7 +224,15 @@ export function registerSwapTools(
         assertWriteEnabled('respond_swap', config.deputyEnableUnverifiedWrites);
 
         // Re-check before POST
-        await deputy.getSwapDetails(shiftId);
+        const latestDetails = await deputy.getSwapDetails(shiftId);
+        const finalSourceId = resolvedSourceId ?? extractSourceRosterId(latestDetails);
+        if (!finalSourceId) {
+          throw new DeputyMcpError(
+            'Could not determine SourceRoster ID from swap details; pass sourceShiftId explicitly.',
+            'MISSING_SOURCE_ROSTER',
+          );
+        }
+
         if (action === 'accept' && !allowOverlap) {
           const [recheckShift, recheckRoster] = await Promise.all([
             deputy.getShift(shiftId),
@@ -211,7 +248,7 @@ export function registerSwapTools(
 
         await deputy.post(
           ENDPOINTS.myRosterSwapAction(shiftId, action),
-          buildRespondSwapPayload(shiftId, action),
+          buildRespondSwapPayload(finalSourceId, action, message),
         );
 
         const afterDetails = await deputy.getSwapDetails(shiftId).catch(() => ({}));
